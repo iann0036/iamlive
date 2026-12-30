@@ -666,6 +666,29 @@ func resolveSpecials(arn string, call Entry, mandatory bool, resourceArnTemplate
 	return []string{arn}
 }
 
+// supportsResourceTypes returns whether the SAR lists any resource type for the action, if not it only accepts a wildcard resource
+func supportsResourceTypes(action string) bool {
+	prefix, privilege, _ := strings.Cut(strings.ToLower(action), ":")
+
+	for _, service := range iamDef {
+		if service.Prefix != prefix {
+			continue
+		}
+		for _, servicePrivilege := range service.Privileges {
+			if strings.ToLower(servicePrivilege.Privilege) != privilege {
+				continue
+			}
+			for _, resourceType := range servicePrivilege.ResourceTypes {
+				if resourceType.ResourceType != "" {
+					return true
+				}
+			}
+		}
+	}
+
+	return false
+}
+
 func getStatementsForProxyCall(call Entry) (statements []Statement) {
 	lowerPriv := strings.ToLower(fmt.Sprintf("%s.%s", call.Service, call.Method))
 
@@ -799,7 +822,7 @@ func getStatementsForProxyCall(call Entry) (statements []Statement) {
 
 				// default (last ditch)
 				if len(resources) == 0 {
-					if len(mappedPriv.ResourceARNMappings) > 0 { // skip if resourcearn_mapping was specified and didn't hit
+					if len(mappedPriv.ResourceARNMappings) > 0 && supportsResourceTypes(mappedPriv.Action) { // skip if resourcearn_mapping was specified and didn't hit
 						continue
 					}
 					resources = []string{"*"}
